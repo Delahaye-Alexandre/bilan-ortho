@@ -117,16 +117,21 @@ def signalements_redite(propose: str, existant: str) -> list[str]:
 
 # --- Diagnostic sans conclusion dictée ----------------------------------------
 # Formules par lesquelles un clinicien énonce sa conclusion. Volontairement
-# étroit : « avant de conclure » ou « je n'ai pas encore coté » n'en sont pas.
+# étroit sur les tournures (« avant de conclure » ou « je n'ai pas encore coté »
+# n'en sont pas), large sur les noms de troubles : depuis que la proposition
+# est écartée (et non plus seulement signalée), mieux vaut laisser passer un
+# diagnostic dicté dans des mots inattendus que retenir celui de l'orthophoniste.
 _CONCLUSION_DICTEE = re.compile(
     r"\b(je conclus|je conclue|nous concluons|en conclusion|ma conclusion|diagnostic|"
     r"je retiens|je pose|je propose le diagnostic|en faveur d|il s agit d un|"
-    r"tableau de|evocateur d|compatible avec|trouble|retard de|dys[a-z]{4,})\b"
+    r"tableau de|evocateur d|compatible avec|troubles?|retard de|dys[a-z]{4,}|"
+    r"begaiement|bredouillement|aphasie|apraxie|anarthrie|mutisme|surdite|"
+    r"hypoacousie|deglutition atypique|presbyphagie|tdl|tsa|tdah)\b"
 )
 
 
 def signalement_diagnostic(propose: str, sources: Iterable[str]) -> list[str]:
-    """Signale un diagnostic rédigé alors qu'aucune conclusion n'a été dictée.
+    """Repère un diagnostic rédigé alors qu'aucune conclusion n'a été dictée.
 
     Mesuré le 2026-11-22 sur une dictée qui se terminait par « je propose de
     revoir Hugo dans trois semaines pour terminer le bilan avant de conclure » :
@@ -135,14 +140,25 @@ def signalement_diagnostic(propose: str, sources: Iterable[str]) -> list[str]:
     les autres modèles essayés aussi. Le texte reprenant des mots de la dictée,
     le contrôle d'adossement ne voyait rien. Or c'est la seule rubrique que
     l'application s'interdit de rédiger d'elle-même : sans formule de
-    conclusion dans ce qui a été dicté, son contenu est signalé. Rien n'est
-    retiré — l'orthophoniste tranche."""
+    conclusion dans ce qui a été dicté, la proposition est écartée du
+    compte-rendu par l'appelant (cf. :func:`message_diagnostic_ecarte`).
+    Une liste non vide vaut « à écarter »."""
     if not (propose or "").strip():
         return []
     dicte = _sans_accents(" ".join(s or "" for s in sources).lower()).replace("'", " ").replace("\u2019", " ")
     if _CONCLUSION_DICTEE.search(dicte):
         return []
-    return [
-        "aucune conclusion n'a été dictée : ce diagnostic est une proposition du "
-        "modèle, pas la vôtre — vérifiez-le ou effacez-le"
-    ]
+    return ["aucune conclusion n'a été reconnue dans la dictée"]
+
+
+def message_diagnostic_ecarte(texte: str) -> str:
+    """Signalement porté par la rubrique « Diagnostic » quand la proposition du
+    modèle a été écartée. Le texte écarté y figure : si la conclusion venait
+    bien de l'orthophoniste, dans des mots que le contrôle n'a pas reconnus,
+    elle se reprend d'ici — la dictée, elle, n'est plus à l'écran."""
+    return (
+        "aucune conclusion n'a été reconnue dans votre dictée, et l'application "
+        "ne rédige pas de diagnostic à votre place : le passage suivant n'a pas "
+        "été inscrit dans la rubrique. À reprendre seulement s'il vient de vous "
+        f"— « {' '.join((texte or '').split())} »"
+    )

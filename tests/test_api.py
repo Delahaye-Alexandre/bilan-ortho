@@ -1777,6 +1777,40 @@ def test_passage_non_range_rendu_et_dictee_sans_rien_range_signalee(client, monk
     assert res["analyse_incomplete"] is True
 
 
+def test_diagnostic_sans_conclusion_dictee_laisse_vide(client, monkeypatch):
+    """Le signalement seul laissait le diagnostic inventé dans la rubrique : un
+    « Valider » trop rapide l'envoyait au prescripteur. Il reste hors du
+    compte-rendu, et le passage écarté est montré sous la rubrique."""
+    import json
+
+    reponse = {"updates": [
+        {"section": "observations", "texte": "Hugo simplifie les groupes consonantiques."},
+        {"section": "diagnostic", "texte": "Hypophonémie avec simplification des groupes."},
+    ], "questions": []}
+
+    async def faux_modele(*args, **kwargs):
+        return json.dumps(reponse)
+
+    monkeypatch.setattr(llm, "chat_json", faux_modele)
+    bid = client.post("/api/bilans", json={"domaines": []}).json()["id"]
+    dictee = ("Hugo simplifie les groupes consonantiques. Je propose de le revoir "
+              "dans trois semaines pour terminer le bilan avant de conclure.")
+    res = client.post(f"/api/bilans/{bid}/structure", json={"transcription": dictee}).json()
+    sections = {s["cle"]: s for s in res["bilan"]["sections"]}
+    assert res["diagnostic_ecarte"] is True and res["analyse_incomplete"] is False
+    assert not (sections["diagnostic"]["contenu"] or "").strip()
+    assert "Hugo simplifie" in sections["observations"]["contenu"]
+    assert any("Hypophonémie" in m for m in sections["diagnostic"]["signalements"])
+    assert "Hypophonémie" not in client.get(f"/api/bilans/{bid}/export?format=md").text
+    # Conclusion dictée : le diagnostic reformulé est inscrit, comme avant.
+    reponse["updates"] = [{"section": "diagnostic", "texte": "Retard de parole."}]
+    res = client.post(f"/api/bilans/{bid}/structure",
+                      json={"transcription": "Je conclus à un retard de parole."}).json()
+    sections = {s["cle"]: s for s in res["bilan"]["sections"]}
+    assert res["diagnostic_ecarte"] is False
+    assert "Retard de parole" in sections["diagnostic"]["contenu"]
+
+
 def test_rubrique_a_cle_inhabituelle_enregistrable_et_controles_filtres(client):
     """Une clé de trame « analyse / synthèse » rendait la rubrique impossible à
     enregistrer (404) ; un caractère de contrôle bloquait l'export Word."""

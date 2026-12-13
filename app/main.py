@@ -1371,12 +1371,33 @@ async def _structurer(
     if not (cfg.get("style") or {}).get("mise_en_forme_ia", True):
         for u in result["updates"]:
             u["texte"] = texte_riche.en_clair(u["texte"])
+    sources_claires = [texte_riche.en_clair(s, numeroter=False) for s in sources]
+    # Ce que le modèle a rendu, avant tout retrait : c'est sur cette base que
+    # se juge la couverture de la dictée (un diagnostic écarté n'est pas une
+    # analyse interrompue).
+    updates_modele = list(result["updates"])
+    # Le diagnostic est la seule rubrique que l'outil s'interdit de rédiger de
+    # lui-même. Sans conclusion dictée, la proposition du modèle n'entre pas
+    # dans le compte-rendu : elle est mise de côté et montrée sous la rubrique,
+    # pour le cas où la conclusion venait bien de l'orthophoniste dans des mots
+    # que le contrôle n'a pas reconnus (la dictée, elle, est effacée après
+    # l'analyse). Le signalement seul (1.15.2) laissait le texte en place : un
+    # « Valider » trop rapide le faisait partir chez le prescripteur.
+    diagnostics_ecartes = [
+        u["texte"] for u in result["updates"]
+        if u["section"] == "diagnostic" and verif_texte.signalement_diagnostic(
+            texte_riche.en_clair(u["texte"], numeroter=False), sources_claires)
+    ]
+    if diagnostics_ecartes:
+        result["updates"] = [
+            u for u in result["updates"]
+            if not (u["section"] == "diagnostic" and u["texte"] in diagnostics_ecartes)
+        ]
     for u in result["updates"]:
         # Les vérificateurs lisent le texte sans marqueurs (« **-2,1 ET** »
         # reste un chiffre) et sans numéros de liste (qui ne sont pas des
         # valeurs cliniques à retrouver dans la dictée).
         clair = texte_riche.en_clair(u["texte"], numeroter=False)
-        sources_claires = [texte_riche.en_clair(s, numeroter=False) for s in sources]
         # Les noms de tests à chiffre (« EVALEO 6-15 », « ODEDYS-2 ») ne sont
         # pas des mesures : retirés avant le contrôle des chiffres, côté texte
         # proposé comme côté sources (verif_tests contrôle les noms eux-mêmes).
@@ -1397,12 +1418,6 @@ async def _structurer(
             # consigne : un second passage réécrivait l'existant à la suite.
             + verif_texte.signalements_redite(
                 clair, texte_riche.en_clair(contenus.get(u["section"], ""), numeroter=False)
-            )
-            # Le diagnostic est la seule rubrique que l'outil s'interdit de
-            # rédiger de lui-même : sans conclusion dictée, il est signalé.
-            + (
-                verif_texte.signalement_diagnostic(clair, sources_claires)
-                if u["section"] == "diagnostic" else []
             )
         )
         if msgs:
@@ -1435,12 +1450,19 @@ async def _structurer(
         # toujours dans la rubrique (apply_updates concatène).
         for c in rubriques_a_verifier:
             bilan.ajouter_signalements(con, bilan_id, c["section"], c["signalements"])
+        if diagnostics_ecartes:
+            bilan.ajouter_signalements(
+                con, bilan_id, "diagnostic",
+                [verif_texte.message_diagnostic_ecarte(
+                    texte_riche.en_clair(t, numeroter=False)) for t in diagnostics_ecartes],
+            )
         security.audit(
             "structure", "bilan", bilan_id,
             f"{len(result['updates'])} maj, {len(result['questions'])} questions"
             + (f", {len(req.reponses)} réponse(s) intégrée(s)" if req.reponses else "")
             + (f", {len(rubriques_a_verifier)} rubrique(s) à vérifier"
-               if rubriques_a_verifier else ""),
+               if rubriques_a_verifier else "")
+            + (", diagnostic non dicté écarté" if diagnostics_ecartes else ""),
         )
         b2 = bilan.get(con, bilan_id)
     return {
@@ -1470,8 +1492,11 @@ async def _structurer(
         # praticien doit le savoir avant de relire un compte-rendu amputé.
         # Une dictée dont rien n'a été rangé n'est pas un succès non plus,
         # quelle que soit sa longueur : elle était effacée sans un mot.
-        "analyse_incomplete": llm.couverture_suspecte(texte_tour, result["updates"])
-        or bool(req.transcription.strip() and not result["updates"]),
+        "analyse_incomplete": llm.couverture_suspecte(texte_tour, updates_modele)
+        or bool(req.transcription.strip() and not updates_modele),
+        # Diagnostic proposé sans conclusion dictée : laissé hors du
+        # compte-rendu, et montré sous la rubrique (signalement persistant).
+        "diagnostic_ecarte": bool(diagnostics_ecartes),
         # Le prompt approche la fenêtre de contexte : Ollama tronque alors le
         # DÉBUT du prompt, donc les consignes système, sans que rien ne le dise.
         "prompt_trop_long": result.get("prompt_trop_long", False),

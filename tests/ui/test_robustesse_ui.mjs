@@ -961,6 +961,25 @@ await settle();
 check("analyse complète : la dictée est effacée",
   document.getElementById("dicteeText").value === "");
 
+// === 29 bis. Diagnostic non dicté : écarté, et dit ===========================
+document.getElementById("dicteeText").value = "dictée sans conclusion";
+structureResponder = () => {
+  const b = structuredClone(CUR0);
+  const d = b.sections.find(x => x.cle === "diagnostic");
+  if (d) d.signalements = ["aucune conclusion n'a été reconnue — « Hypophonémie »"];
+  return { bilan: b, questions: [], diagnostic_ecarte: true };
+};
+document.getElementById("structBtn").click();
+await settle();
+check("diagnostic écarté : le statut dit que la rubrique n'a pas été complétée",
+  status().includes("aucune conclusion reconnue"));
+if (CUR0.sections.some(x => x.cle === "diagnostic")) {
+  check("diagnostic écarté : le passage est montré sous la rubrique",
+    document.querySelector('.sec[data-cle="diagnostic"] .verif').textContent.includes("Hypophonémie"));
+}
+check("diagnostic écarté : la dictée analysée est effacée (l'analyse est complète)",
+  document.getElementById("dicteeText").value === "");
+
 // === 30. Épreuves : saisie bornée, alerte de plausibilité, retrait possible ==
 // (audit 08-11, 1.2 et 1.3 : une épreuve était indélébile, et une valeur
 // invraisemblable produisait un drapeau sans un mot.)

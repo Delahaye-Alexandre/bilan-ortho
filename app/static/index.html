@@ -2541,6 +2541,11 @@ async function structure({ transcription = '', reponses = [] }, fromDictee, answ
           ? ` — le voici, à copier dans la rubrique voulue : ${res.textes_non_places.map(t => `« ${t} »`).join(' ; ')}`
           : ' : relancez l\'analyse')
       : '';
+    // Diagnostic proposé sans conclusion dictée : il n'est pas entré dans le
+    // compte-rendu. Le passage écarté est montré sous la rubrique.
+    const diagEcarte = res.diagnostic_ecarte
+      ? ' — la rubrique du diagnostic n\'a pas été complétée : aucune conclusion reconnue dans votre dictée (le passage écarté est affiché sous la rubrique)'
+      : '';
     // Le modèle local s'arrête parfois avant d'avoir traité toute la dictée :
     // le compte-rendu partirait sans son diagnostic sans que rien ne le dise.
     const incomplete = res.analyse_incomplete
@@ -2557,7 +2562,7 @@ async function structure({ transcription = '', reponses = [] }, fromDictee, answ
       : '';
     majStatut((answeredIds.length
       ? `✓ réponse(s) intégrée(s)${fresh.length ? ` — ${fresh.length} nouvelle(s) question(s)` : ''}`
-      : `✓ ${fresh.length} question(s) de clarification`) + relance + verif + perdues + incomplete + tropLong + tronque + style);
+      : `✓ ${fresh.length} question(s) de clarification`) + relance + verif + diagEcarte + perdues + incomplete + tropLong + tronque + style);
     // La dictée n'est effacée que si l'analyse paraît complète ET que tout a
     // trouvé sa rubrique : le message ci-dessus invite à relancer l'analyse,
     // or `dicteeText` en est la seule copie — la vider ici rendrait la consigne

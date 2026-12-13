@@ -1559,9 +1559,12 @@ def test_diagnostic_redige_sans_conclusion_dictee_est_signale():
     sans = ["Hugo simplifie les groupes consonantiques. Je n'ai pas encore coté la phonologie. "
             "Je propose de le revoir dans trois semaines pour terminer le bilan avant de conclure."]
     msgs = verif_texte.signalement_diagnostic("Hypophonémie avec simplification des groupes.", sans)
-    assert len(msgs) == 1 and "aucune conclusion n'a été dictée" in msgs[0]
+    assert len(msgs) == 1 and "aucune conclusion" in msgs[0]
+    assert "Hypophonémie avec" in verif_texte.message_diagnostic_ecarte("Hypophonémie  avec\nsimplification.")
     for avec in ("Je conclus à un trouble spécifique du langage écrit.",
                  "C'est en faveur d'un retard de parole.", "Il s'agit d'un bégaiement, à mon sens.",
-                 "Tableau de dysphasie.", "Diagnostic : dyslexie."):
+                 "Tableau de dysphasie.", "Diagnostic : dyslexie.",
+                 "Léa présente une aphasie de Broca.", "Bégaiement développemental.",
+                 "Des troubles du langage oral."):
         assert verif_texte.signalement_diagnostic("Trouble du langage.", [avec]) == [], avec
     assert verif_texte.signalement_diagnostic("", sans) == []

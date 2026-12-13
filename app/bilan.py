@@ -204,6 +204,13 @@ def valider_rubriques(con, bilan_id: int) -> int:
     """Marque validées les rubriques encore à relire : l'orthophoniste vient
     d'attester les avoir relues en validant le bilan entier. Même règle que
     l'enregistrement d'une rubrique : le signalement a joué son rôle."""
+    # Une rubrique vide peut porter un signalement (diagnostic écarté faute de
+    # conclusion dictée) : il n'a plus lieu d'être sur un bilan validé.
+    con.execute(
+        "UPDATE section SET signalements=NULL "
+        "WHERE bilan_id=? AND TRIM(COALESCE(contenu,''))=''",
+        (bilan_id,),
+    )
     return con.execute(
         f"UPDATE section SET statut='valide', signalements=NULL WHERE {_A_RELIRE}",
         (bilan_id,),

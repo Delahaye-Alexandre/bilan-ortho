@@ -7,6 +7,13 @@ installeur Windows publié dans les releases.
 
 ## Non publié
 
+- **Un diagnostic que vous n'avez pas dicté n'entre plus dans le compte-rendu.**
+  Depuis la 1.15.2 il était signalé mais restait dans la rubrique : une
+  validation trop rapide pouvait le laisser partir. Quand aucune conclusion
+  n'est reconnue dans la dictée, la rubrique « Diagnostic » n'est plus
+  complétée ; le passage écarté s'affiche sous la rubrique, pour le reprendre
+  s'il venait bien de vous.
+
 ## 1.15.2 — 2026-11-22
 
 - **Un diagnostic que vous n'avez pas dicté est signalé.** Sur une dictée qui
