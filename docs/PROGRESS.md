@@ -226,3 +226,10 @@ Cible : production complète, générique & configurable, Python/FastAPI local, 
     | gemma4:e4b | erreur 500 d'Ollama à chaque passage | — | cause non cherchée |
   - **Conclusion** : aucun modèle n'est assez nettement meilleur pour changer le défaut ni la proposition d'installation ; tous écrivent parfois un diagnostic qui n'a pas été dicté, d'où le garde-fou de la 1.15.2. À refaire sur de vraies dictées d'orthophonistes avant de trancher.
 
+- [x] **Trois lots sans attendre les retours d'usage (2026-12-13)** *(fait, testé ; non poussé — plan : `docs/plan-temps-de-redaction-2026-12-13.md`)*
+  - **Diagnostic non dicté écarté** : sans conclusion reconnue dans la dictée, la proposition du modèle n'entre plus dans la rubrique ; le passage écarté s'affiche sous la rubrique, à reprendre s'il venait de l'orthophoniste. Le contrôle reconnaît davantage de noms de troubles (aphasie, bégaiement, surdité…).
+  - **Bilan de démonstration** (`app/demonstration.py`, `POST /api/demonstration`) : dossier fictif complet proposé sur l'écran vide, créé sans le modèle ; la dictée d'origine est montrée, un chiffre non dicté est relevé par le vrai contrôle.
+  - **Temps de rédaction** (table `temps_redaction`, sans changement de version du schéma) : cumul du temps de travail sur un brouillon, affiché sous les rubriques, médiane des derniers bilans validés ; ne repousse pas le verrouillage, absent des exports, démonstration exclue.
+  - **Trouvé en chemin** : « entre deux et quatre ans » était lu 6 par le contrôle des chiffres (faux signalement) — corrigé.
+  - **Vérifié** : 483 tests, ruff, sept suites UI ; passe réelle dans Chromium sur coffre jetable (14 contrôles : démonstration, compteur, export PDF, validation).
+  - **Pas fait, à décider après observation d'un vrai bilan** : trames par type de bilan, renouvellement comparé, attente de l'analyse, retrait des exports Markdown/texte et du choix du modèle dans la barre, réglage pour couper la mesure du temps, version macOS.
