@@ -1568,3 +1568,15 @@ def test_diagnostic_redige_sans_conclusion_dictee_est_signale():
                  "Des troubles du langage oral."):
         assert verif_texte.signalement_diagnostic("Trouble du langage.", [avec]) == [], avec
     assert verif_texte.signalement_diagnostic("", sans) == []
+
+
+def test_et_entre_deux_nombres_dictes_ne_les_additionne_pas():
+    """« entre deux et quatre ans » se lisait 6 : le 2 et le 4 de la rubrique
+    proposée étaient signalés absents de la dictée (anamnèses : tranches d'âge)."""
+    from app import verif_chiffres
+
+    assert verif_chiffres.signalements(
+        "Otites entre 2 et 4 ans.", ["des otites entre deux et quatre ans"]) == []
+    lus = verif_chiffres._nombres_en_mots
+    assert lus("vingt et un") == {"21"} and lus("soixante et onze") == {"71"}
+    assert lus("trente et une") == {"31"} and lus("deux et demi") == {"2.5"}

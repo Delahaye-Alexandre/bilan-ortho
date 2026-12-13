@@ -170,7 +170,17 @@ def _nombres_en_mots(texte: str) -> set[str]:
             if jetons[j] in _MOTS_NOMBRE:
                 groupe.append(jetons[j])
                 j += 1
-            elif jetons[j] == "et" and j + 1 < len(jetons) and jetons[j + 1] in _MOTS_NOMBRE:
+            elif (
+                jetons[j] == "et" and groupe and j + 1 < len(jetons)
+                # « et » ne lie que « vingt et un », « soixante et onze » et
+                # « deux et demi ». Tout mot-nombre était accepté : « entre deux
+                # et quatre ans » se lisait 6, et le 2 comme le 4 du texte
+                # proposé étaient signalés absents de la dictée.
+                and (
+                    jetons[j + 1] in ("demi", "demie")
+                    or ((groupe[-1] in _DIZAINES or groupe[-1] == "vingt") and jetons[j + 1] in ("un", "une", "onze"))
+                )
+            ):
                 j += 1
             else:
                 break
