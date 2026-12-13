@@ -7,6 +7,8 @@ installeur Windows publié dans les releases.
 
 ## Non publié
 
+## 1.16.0 — 2026-12-13
+
 - **Le temps passé sur chaque bilan est mesuré.** Sous les rubriques, une
   ligne indique le temps de travail cumulé sur le bilan tant qu'il est un
   brouillon (dictée et attente de l'analyse comprises, fenêtre visible) ; une
@@ -31,6 +33,9 @@ installeur Windows publié dans les releases.
   n'est reconnue dans la dictée, la rubrique « Diagnostic » n'est plus
   complétée ; le passage écarté s'affiche sous la rubrique, pour le reprendre
   s'il venait bien de vous.
+
+- **Dépendances à jour** : 30 alertes de sécurité fermées (filelock 4.3.3) ;
+  cryptography 51, fastapi 0.165, httpx 0.29.
 
 ## 1.15.2 — 2026-11-22
 
