@@ -980,6 +980,38 @@ if (CUR0.sections.some(x => x.cle === "diagnostic")) {
 check("diagnostic écarté : la dictée analysée est effacée (l'analyse est complète)",
   document.getElementById("dicteeText").value === "");
 
+// === 29 ter. Bilan de démonstration : proposé sur l'écran vide ==============
+{
+  const fetchAvantDemo = globalThis.fetch;
+  let demandes = 0;
+  globalThis.fetch = async (p, o = {}) => {
+    if (String(p).endsWith("/api/demonstration") && o.method === "POST") {
+      demandes++;
+      const b = structuredClone(CUR0); b.id = "demo";
+      b.demonstration = { dictee: "Bilan de langage écrit pour Camille <fictif>" };
+      return { ok: true, status: 200, json: async () => b, text: async () => JSON.stringify(b) };
+    }
+    return fetchAvantDemo(p, o);
+  };
+  __t.CUR = null;
+  __t.renderBilan();
+  await settle();
+  const bouton = document.querySelector("#bilanView .demoBtn");
+  check("écran vide : un bilan d'exemple est proposé", !!bouton);
+  bouton.click();
+  await settle();
+  const encart = document.querySelector("#bilanView .demo");
+  check("démonstration : créée par un seul appel, puis ouverte", demandes === 1 && !!encart);
+  check("démonstration : la dictée d'origine est montrée, échappée",
+    !!encart && encart.textContent.includes("Camille <fictif>") && !encart.querySelector("fictif"));
+  globalThis.fetch = fetchAvantDemo;
+  __t.CUR = structuredClone(CUR0);
+  __t.renderBilan();
+  await settle();
+  check("un bilan ordinaire ne porte pas l'encart de démonstration",
+    !document.querySelector("#bilanView .demo"));
+}
+
 // === 30. Épreuves : saisie bornée, alerte de plausibilité, retrait possible ==
 // (audit 08-11, 1.2 et 1.3 : une épreuve était indélébile, et une valeur
 // invraisemblable produisait un drapeau sans un mot.)

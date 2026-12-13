@@ -1963,3 +1963,32 @@ def test_enregistrement_d_une_rubrique_modifiee_ailleurs_refuse(client):
     assert r.status_code == 200 and r.json()["modifie_le"]
     # Sans date (client ancien), comportement inchangé.
     assert client.put(sec, json={"contenu": "Sans garde."}).status_code == 200
+
+
+def test_bilan_de_demonstration_complet_sans_modele(client, monkeypatch):
+    """Un dossier fictif complet se crée sans appel au modèle : rubriques à
+    relire, épreuves, un chiffre non dicté relevé par le vrai contrôle."""
+    from app import demonstration
+
+    async def interdit(*args, **kwargs):
+        raise AssertionError("la démonstration ne doit pas appeler le modèle")
+
+    monkeypatch.setattr(llm, "chat_json", interdit)
+    b = client.post("/api/demonstration").json()
+    assert b["demonstration"]["dictee"] == demonstration.DICTEE
+    assert b["patient"]["nom"] == "Démonstration" and b["statut"] == "brouillon"
+    sections = {s["cle"]: s for s in b["sections"]}
+    assert all(sections[c]["statut"] == "propose_ia" for c, _ in demonstration.RUBRIQUES)
+    signalees = [c for c, s in sections.items() if s["signalements"]]
+    assert signalees == ["epreuves"] and "15" in sections["epreuves"]["signalements"][0]
+    assert [e["test_nom"] for e in b["epreuves"]] == ["Alouette-R", "BALE"]
+    # L'âge de l'en-tête est celui que dit la dictée.
+    md = client.get(f"/api/bilans/{b['id']}/export?format=md").text
+    assert "8 ans et 3 mois" in md and "Dr Exemple" in md
+    # Redemander l'exemple : même fiche fictive, bilan neuf.
+    b2 = client.post("/api/demonstration").json()
+    assert b2["id"] != b["id"] and b2["patient"]["id"] == b["patient"]["id"]
+    # Un vrai dossier n'est jamais pris pour la démonstration.
+    pid = client.post("/api/patients", json={"nom": "Démonstration"}).json()["id"]
+    vrai = client.post("/api/bilans", json={"domaines": [], "patient_id": pid}).json()
+    assert vrai["demonstration"] is None

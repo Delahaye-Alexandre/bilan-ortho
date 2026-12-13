@@ -69,6 +69,10 @@
   .verif { background: #fef2f2; border-left: 3px solid #b91c1c; color: #7f1d1d;
            font-size: 13px; padding: 8px 10px; border-radius: 4px; margin-bottom: 8px; }
   .verif b { color: #b91c1c; }
+  .demo { background: #eff6ff; border: 1px solid #93c5fd; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+  .demo summary { cursor: pointer; }
+  .demo blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #93c5fd; background: #fff; font-style: italic; }
+  .demo p { margin: 8px 0 0; }
   .relecture { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5;
                background: #fffbeb; border: 1px solid #f59e0b; border-radius: 10px; padding: 8px 14px; margin-bottom: 16px; font-size: 14px; }
   .relecture.faite { background: #ecfdf5; border-color: #10b981; }
@@ -299,7 +303,7 @@
 
     <div id="questions"></div>
     <div id="enteteView"></div>
-    <div id="bilanView"><div class="bilan-empty">Créez un nouveau bilan pour commencer.</div></div>
+    <div id="bilanView"><div class="bilan-empty">Créez un nouveau bilan pour commencer.<br><button class="ghost demoBtn" type="button" style="margin-top:12px">Voir un bilan d'exemple (patient fictif)</button><div class="muted" style="margin-top:6px">Un dossier inventé, déjà dicté et structuré : pour essayer la relecture, la cotation et l'export en deux minutes.</div></div></div>
     <div id="actionsRow" class="row" style="display:none; gap:8px; margin-bottom:20px; flex-wrap:wrap">
       <button id="coteBtn" class="ghost">€ Coter le bilan</button>
       <span id="coteInfo" class="status"></span>
@@ -2020,6 +2024,30 @@ async function copierRiche(txt, html) {
   await navigator.clipboard.writeText(txt);
 }
 
+// ---------- Bilan de démonstration ----------
+// Écran vide : proposer un dossier fictif complet, pour voir ce que
+// l'application produit avant d'avoir dicté quoi que ce soit.
+const BILAN_VIDE_HTML = '<div class="bilan-empty">Créez un nouveau bilan pour commencer.<br>'
+  + '<button class="ghost demoBtn" type="button" style="margin-top:12px">Voir un bilan d\'exemple (patient fictif)</button>'
+  + '<div class="muted" style="margin-top:6px">Un dossier inventé, déjà dicté et structuré : pour essayer la relecture, la cotation et l\'export en deux minutes.</div></div>';
+function demoHtml() {
+  if (!CUR || !CUR.demonstration) return '';
+  return '<details class="demo" open><summary><b>Bilan de démonstration</b> — patient et résultats inventés</summary>'
+    + '<p>Voici ce qui a été dicté, en deux minutes environ. Les rubriques ci-dessous sont ce que l\'assistant en propose : rien n\'est validé tant que vous ne l\'avez pas relu.</p>'
+    + `<blockquote>${escapeHtml(CUR.demonstration.dictee || '')}</blockquote>`
+    + '<p><b>À essayer</b> : relisez et validez chaque rubrique (Ctrl+Entrée passe à la suivante) — celle des épreuves porte exprès un chiffre qui n\'a pas été dicté, et l\'application le relève ; puis cotez le bilan et exportez-le en PDF ou en Word.</p>'
+    + '<p class="muted">Pour l\'effacer : 👤 Patients, puis supprimer le dossier « Démonstration ».</p></details>';
+}
+document.getElementById('bilanView').addEventListener('click', async e => {
+  const btn = e.target.closest && e.target.closest('.demoBtn');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const b = await (await api('/api/demonstration', { method: 'POST' })).json();
+    CUR = b; QS = []; DISMISSED.clear(); ANSWERED.clear();
+    renderBilan(); renderQuestions(); loadRecents(); loadPatients();
+  } catch (err) { btn.disabled = false; statutDossier('Erreur : ' + err.message); }
+});
 function renderBilan() {
   curLabel();
   renderEntete();
@@ -2042,7 +2070,7 @@ function renderBilan() {
   // frappe.
   const epSaisie = (CUR && SEC_BILAN === CUR.id) ? lireChampsEpreuve() : {};
   SEC_RENDERED = {}; SEC_BILAN = CUR ? CUR.id : null;
-  if (!CUR) { root.innerHTML = '<div class="bilan-empty">Créez un nouveau bilan pour commencer.</div>'; return; }
+  if (!CUR) { root.innerHTML = BILAN_VIDE_HTML; return; }
   const sectionsHtml = CUR.sections.map(s => `
     <div class="sec" data-cle="${escapeHtml(s.cle)}">
       <div class="head">
@@ -2057,7 +2085,7 @@ function renderBilan() {
         <div class="row" style="margin-top:8px"><button class="ghost save">Enregistrer</button><span class="status savest"></span></div>
       </div>
     </div>`).join('');
-  root.innerHTML = '<div class="relecture" id="relectureBarre" role="status" hidden></div>' + sectionsHtml + epreuvesCardHtml();
+  root.innerHTML = demoHtml() + '<div class="relecture" id="relectureBarre" role="status" hidden></div>' + sectionsHtml + epreuvesCardHtml();
   majRelecture();
   root.querySelectorAll('.sec[data-cle]').forEach(sec => {
     const cle = sec.dataset.cle;

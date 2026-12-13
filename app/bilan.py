@@ -296,6 +296,14 @@ def get(con, bilan_id: int) -> dict | None:
     if b.get("patient_id"):
         p = _dicts(con.execute("SELECT * FROM patient WHERE id=?", (b["patient_id"],)))
         b["patient"] = p[0] if p else None
+    # Dossier fictif de démonstration : l'interface l'annonce et montre la
+    # dictée dont il est tiré. Import différé : `demonstration` s'appuie sur ce
+    # module pour créer le dossier.
+    from . import demonstration
+    b["demonstration"] = (
+        {"dictee": demonstration.DICTEE}
+        if demonstration.est_demonstration(b["patient"]) else None
+    )
     b["sections"] = _dicts(
         con.execute("SELECT * FROM section WHERE bilan_id=? ORDER BY ordre", (bilan_id,))
     )

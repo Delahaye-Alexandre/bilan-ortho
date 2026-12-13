@@ -40,6 +40,7 @@ from . import (
     config,
     cotation,
     db,
+    demonstration,
     export,
     importer,
     llm,
@@ -1155,6 +1156,18 @@ async def create_bilan(req: BilanCreate) -> dict:
             prescripteur_rpps=req.prescripteur_rpps,
         )
         security.audit("create", "bilan", bid, "")
+        return bilan.get(con, bid)
+
+
+@app.post("/api/demonstration", dependencies=[Depends(require_unlock)])
+async def creer_demonstration() -> dict:
+    """Crée un bilan fictif complet (patient inventé, dictée, rubriques
+    proposées, épreuves) pour essayer la relecture, la cotation et l'export
+    sans patient réel ni attente du modèle. Aucun appel à l'IA."""
+    with security.transaction() as con:
+        cfg = config.ConfigStore(con).effective()
+        bid = demonstration.creer(con, cfg)
+        security.audit("demonstration", "bilan", bid, "dossier fictif")
         return bilan.get(con, bid)
 
 

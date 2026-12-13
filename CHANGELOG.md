@@ -7,6 +7,17 @@ installeur Windows publié dans les releases.
 
 ## Non publié
 
+- **Un bilan d'exemple pour essayer tout de suite.** Sur l'écran vide, « Voir
+  un bilan d'exemple (patient fictif) » ouvre un dossier inventé, déjà dicté
+  et structuré : la dictée d'origine est affichée, les rubriques sont à
+  relire, une épreuve porte exprès un chiffre non dicté que l'application
+  relève. De quoi essayer la relecture, la cotation et l'export en deux
+  minutes, sans patient réel et sans attendre le modèle. Le dossier
+  « Démonstration » se supprime comme n'importe quel patient.
+- **« Entre deux et quatre ans » n'est plus signalé à tort.** Une tranche
+  d'âge dictée était additionnée (6), et les chiffres de la rubrique proposée
+  passaient pour absents de la dictée.
+
 - **Un diagnostic que vous n'avez pas dicté n'entre plus dans le compte-rendu.**
   Depuis la 1.15.2 il était signalé mais restait dans la rubrique : une
   validation trop rapide pouvait le laisser partir. Quand aucune conclusion
