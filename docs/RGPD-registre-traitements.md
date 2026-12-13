@@ -69,6 +69,7 @@
   automatique sur inactivité** (`rgpd.verrouillage_inactivite_minutes`), y
   compris sans aucune requête.
 - **Journalisation** : table `audit_log` (déverrouillages, actions).
+- **Temps de rédaction** : durée de travail cumulée par bilan (table `temps_redaction`), donnée d'usage du praticien, sans contenu clinique ; conservée dans le coffre, supprimée avec le bilan, jamais transmise ni exportée.
 - **Réseau** : service lié à `127.0.0.1` ; aucun appel réseau sortant dans le
   traitement des données. Seules exceptions, hors traitement et toujours vers
   GitHub (`app/maj.py`) : la vérification de mise à jour — un GET vers l'API

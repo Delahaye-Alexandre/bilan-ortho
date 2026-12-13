@@ -78,6 +78,7 @@ from .models import (
     StatusResponse,
     StatutPut,
     StructureRequest,
+    TempsRedaction,
     TrameRemplacement,
     UnlockRequest,
     ordre_seuils_incoherent,
@@ -273,6 +274,13 @@ def require_unlock() -> None:
     if security.enforce_inactivity() or not security.is_unlocked():
         raise HTTPException(423, "Application verrouillée.")
     security.touch()
+
+
+def require_unlock_sans_activite() -> None:
+    """Comme :func:`require_unlock`, sans compter pour une activité : une route
+    appelée par un minuteur de la page ne doit pas repousser le verrouillage."""
+    if security.enforce_inactivity() or not security.is_unlocked():
+        raise HTTPException(423, "Application verrouillée.")
 
 
 def operation_longue():
@@ -1204,6 +1212,24 @@ async def get_bilan(bilan_id: int) -> dict:
     if not b:
         raise HTTPException(404, "Bilan introuvable.")
     return b
+
+
+@app.post("/api/bilans/{bilan_id}/temps", dependencies=[Depends(require_unlock_sans_activite)])
+async def ajouter_temps(bilan_id: int, req: TempsRedaction) -> dict:
+    """Cumule le temps passé sur un brouillon (envoyé par la page, par petites
+    tranches). Ne repousse pas le verrouillage d'inactivité."""
+    with security.transaction() as con:
+        total = bilan.ajouter_temps(con, bilan_id, req.secondes)
+    if total is None:
+        raise HTTPException(404, "Bilan introuvable.")
+    return {"temps_redaction_s": total}
+
+
+@app.get("/api/temps-redaction", dependencies=[Depends(require_unlock_sans_activite)])
+async def synthese_temps() -> dict:
+    """Médiane du temps de rédaction des derniers bilans validés."""
+    with security.transaction() as con:
+        return bilan.synthese_temps(con)
 
 
 # Garde anti-concurrence : une seule analyse à la fois par bilan. Deux analyses

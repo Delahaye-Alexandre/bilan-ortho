@@ -243,7 +243,11 @@ const body = scriptBody.replace(/gate\(\);\s*$/, "") + `
   renderQuestions, renderBilan, structure, saisieEnCours, loadRecents, loadRefs,
   loadBilan, sectionsNonEnregistrees, gate, loadLLM, loadDomaines,
   rtVersMd, remplirEditeur, verifierVerrou, signalerActivite, delaiProchaineVerifS,
-  get appStarted() { return appStarted; },
+  get appStarted() { return appStarted; }, set appStarted(v) { appStarted = v; },
+  tempsTic, tempsEnvoi, majTemps,
+  set derniereActivite(v) { derniereActivite = v; },
+  get TEMPS_ATTENTE() { return TEMPS_ATTENTE; }, set TEMPS_ATTENTE(v) { TEMPS_ATTENTE = v; },
+  set TEMPS_SYNTHESE(v) { TEMPS_SYNTHESE = v; },
   set dernierSignalActivite(v) { dernierSignalActivite = v; },
   get INST_POLL_MS() { return INST_POLL_MS; }, set INST_POLL_MS(v) { INST_POLL_MS = v; },
 };`;
@@ -1010,6 +1014,53 @@ check("diagnostic écarté : la dictée analysée est effacée (l'analyse est co
   await settle();
   check("un bilan ordinaire ne porte pas l'encart de démonstration",
     !document.querySelector("#bilanView .demo"));
+}
+
+// === 29 quater. Temps de rédaction : compté sur un brouillon actif ==========
+{
+  const fetchAvantTemps = globalThis.fetch;
+  const envois = [];
+  globalThis.fetch = async (p, o = {}) => {
+    if (/\/api\/bilans\/[^/]+\/temps$/.test(String(p))) {
+      envois.push({ url: String(p), ...JSON.parse(o.body) });
+      const r = { temps_redaction_s: 600 + JSON.parse(o.body).secondes };
+      return { ok: true, status: 200, json: async () => r, text: async () => JSON.stringify(r) };
+    }
+    return fetchAvantTemps(p, o);
+  };
+  const temps = () => document.getElementById("tempsRedaction").textContent;
+  const bt = structuredClone(CUR0); bt.id = "bt"; bt.temps_redaction_s = 0;
+  __t.CUR = bt; __t.TEMPS_ATTENTE = {}; __t.TEMPS_SYNTHESE = null;
+  const demarreAvant = __t.appStarted;
+  __t.tempsTic();
+  check("temps : rien n'est compté avant le déverrouillage", !demarreAvant ? !__t.TEMPS_ATTENTE.bt : true);
+  __t.appStarted = true;
+  __t.renderBilan();
+  await settle();
+  check("temps : rien d'affiché tant que rien n'est compté", temps() === "");
+  __t.derniereActivite = 0;
+  __t.tempsTic();
+  check("temps : sans activité récente, rien n'est compté", !__t.TEMPS_ATTENTE.bt);
+  __t.derniereActivite = Date.now();
+  for (let i = 0; i < 8; i++) __t.tempsTic();
+  check("temps : l'activité récente est comptée et affichée",
+    __t.TEMPS_ATTENTE.bt === 120 && temps().includes("2 min"));
+  await __t.tempsEnvoi();
+  check("temps : la tranche est envoyée une fois, puis oubliée",
+    envois.length === 1 && envois[0].secondes === 120 && envois[0].url.includes("/bt/") && !__t.TEMPS_ATTENTE.bt);
+  check("temps : le cumul du coffre fait foi", temps().includes("12 min"));
+  __t.TEMPS_SYNTHESE = { bilans: 4, mediane_s: 900 };
+  __t.majTemps();
+  check("temps : la médiane des bilans validés est rappelée", temps().includes("médiane de vos 4") && temps().includes("15 min"));
+  const bv = structuredClone(bt); bv.statut = "valide"; bv.temps_redaction_s = 720;
+  __t.CUR = bv;
+  __t.renderBilan();
+  await settle();
+  __t.tempsTic();
+  check("temps : un bilan validé n'accumule plus", !__t.TEMPS_ATTENTE.bt);
+  globalThis.fetch = fetchAvantTemps;
+  __t.TEMPS_ATTENTE = {}; __t.TEMPS_SYNTHESE = null;
+  __t.appStarted = demarreAvant;
 }
 
 // === 30. Épreuves : saisie bornée, alerte de plausibilité, retrait possible ==

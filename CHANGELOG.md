@@ -7,6 +7,13 @@ installeur Windows publié dans les releases.
 
 ## Non publié
 
+- **Le temps passé sur chaque bilan est mesuré.** Sous les rubriques, une
+  ligne indique le temps de travail cumulé sur le bilan tant qu'il est un
+  brouillon (dictée et attente de l'analyse comprises, fenêtre visible) ; une
+  fois le bilan validé, elle rappelle la médiane de vos derniers bilans
+  validés. La mesure reste dans le coffre : jamais transmise, jamais exportée,
+  et elle ne repousse pas le verrouillage automatique.
+
 - **Un bilan d'exemple pour essayer tout de suite.** Sur l'écran vide, « Voir
   un bilan d'exemple (patient fictif) » ouvre un dossier inventé, déjà dicté
   et structuré : la dictée d'origine est affichée, les rubriques sont à

@@ -61,6 +61,11 @@ class StatusResponse(BaseModel):
     verrouillage_dans_s: float | None = None
 
 
+class TempsRedaction(BaseModel):
+    """Tranche de temps passée sur un bilan, envoyée par la page."""
+    secondes: int = Field(ge=1, le=3600)
+
+
 class OkResponse(BaseModel):
     ok: bool
     detail: str = ""

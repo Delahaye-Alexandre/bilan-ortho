@@ -1167,9 +1167,75 @@ function signalerActivite() {
 document.addEventListener('keydown', signalerActivite, true);
 document.addEventListener('pointerdown', signalerActivite, true);
 
+// ---------- Temps de rédaction ----------
+// Le temps passé sur un brouillon ouvert est cumulé par petites tranches et
+// rangé dans le coffre : c'est la seule façon de savoir si l'application fait
+// gagner du temps. Compte ce qui est du travail sur le bilan — frappe ou clic
+// récent, dictée en cours, attente de l'analyse — fenêtre visible. L'envoi ne
+// repousse pas le verrouillage d'inactivité (route sans « activité »).
+const TEMPS_PAS_S = 15, TEMPS_ACTIF_MS = 90000;
+let TEMPS_ATTENTE = {};      // id de bilan → secondes pas encore envoyées
+let TEMPS_SYNTHESE = null;   // { bilans, mediane_s } des derniers bilans validés
+let derniereActivite = 0;
+const noterActivite = () => { derniereActivite = Date.now(); };
+document.addEventListener('keydown', noterActivite, true);
+document.addEventListener('pointerdown', noterActivite, true);
+function tempsTic() {
+  if (!appStarted || !overlay.hidden || !CUR || CUR.statut !== 'brouillon') return;
+  if (document.visibilityState === 'hidden') return;
+  const actif = Date.now() - derniereActivite < TEMPS_ACTIF_MS
+    || recording || STRUCTURING;
+  if (!actif) return;
+  TEMPS_ATTENTE[CUR.id] = (TEMPS_ATTENTE[CUR.id] || 0) + TEMPS_PAS_S;
+  majTemps();
+}
+async function tempsEnvoi() {
+  if (!appStarted || !overlay.hidden) return;
+  for (const id of Object.keys(TEMPS_ATTENTE)) {
+    const secondes = TEMPS_ATTENTE[id];
+    if (!secondes) continue;
+    TEMPS_ATTENTE[id] = 0;
+    try {
+      const r = await (await api(`/api/bilans/${id}/temps`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secondes }) })).json();
+      if (!TEMPS_ATTENTE[id]) delete TEMPS_ATTENTE[id];  // sauf tranche comptée pendant l'envoi
+      if (CUR && String(CUR.id) === String(id) && typeof r.temps_redaction_s === 'number') CUR.temps_redaction_s = r.temps_redaction_s;
+    } catch (e) {
+      // Bilan supprimé : rien à rattraper. Autre échec : retenté au prochain envoi.
+      if (/introuvable/i.test(e && e.message || '')) delete TEMPS_ATTENTE[id];
+      else TEMPS_ATTENTE[id] = (TEMPS_ATTENTE[id] || 0) + secondes;
+    }
+  }
+  majTemps();
+}
+async function chargerSyntheseTemps() {
+  try { TEMPS_SYNTHESE = await (await api('/api/temps-redaction')).json(); } catch { return; }
+  majTemps();
+}
+function dureeTexte(s) {
+  const m = Math.round(s / 60);
+  if (m < 1) return 'moins d\'une minute';
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+function majTemps() {
+  const el = document.getElementById('tempsRedaction');
+  if (!el) return;
+  const s = CUR ? (CUR.temps_redaction_s || 0) + (TEMPS_ATTENTE[CUR.id] || 0) : 0;
+  if (!s) { el.textContent = ''; return; }
+  let t = `⏱ Temps passé sur ce bilan : ${dureeTexte(s)}`;
+  const syn = TEMPS_SYNTHESE;
+  if (syn && syn.bilans >= 3 && !CUR.demonstration)
+    t += ` · médiane de vos ${syn.bilans} derniers bilans validés : ${dureeTexte(syn.mediane_s)}`;
+  el.textContent = t;
+}
+
 // ---------- Démarrage ----------
 async function startApp() {
   if (appStarted) return; appStarted = true;
+  // Minuteurs du temps de rédaction : armés au déverrouillage seulement.
+  // (`unref` n'existe que hors navigateur : il laisse les suites de test se
+  // terminer malgré ces minuteurs sans fin.)
+  [setInterval(tempsTic, TEMPS_PAS_S * 1000), setInterval(tempsEnvoi, 60000)]
+    .forEach(t => { if (t && typeof t.unref === 'function') t.unref(); });
   verifierVerrou();
   // Modèle choisi à la première installation : appliqué à la config une fois
   // le coffre déverrouillé, puis oublié.
@@ -1478,6 +1544,7 @@ async function loadBilan(id) {
   } catch (e) { statutDossier('Erreur : ' + e.message); return; }
   if (suite.abandon) { dicteeText.value = ''; oublierAudioEnAttente(); }
   QS = []; DISMISSED.clear(); ANSWERED.clear(); renderBilan(); renderQuestions();
+  if (CUR.statut !== 'brouillon') chargerSyntheseTemps();
 }
 // Vraie pagination par offset : le serveur plafonne limit à 200 — recharger
 // une liste toujours plus large rendait les bilans au-delà du plafond
@@ -1561,9 +1628,12 @@ async function setStatut(statut) {
     if (d === null) return;
     body.destinataire = d.trim();
   }
+  // Le temps compté mais pas encore rangé part avant la validation : après,
+  // le bilan n'est plus un brouillon et n'accumule plus.
+  await tempsEnvoi();
   try {
     const r = await api(`/api/bilans/${CUR.id}/statut`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    CUR = await r.json(); renderBilan(); loadRecents();
+    CUR = await r.json(); renderBilan(); loadRecents(); chargerSyntheseTemps();
   } catch (e) { document.getElementById('coteInfo').textContent = 'Erreur : ' + e.message; }
 }
 document.getElementById('valideBtn').addEventListener('click', e => avecBouton(e.target, () => setStatut('valide')));
@@ -2085,8 +2155,9 @@ function renderBilan() {
         <div class="row" style="margin-top:8px"><button class="ghost save">Enregistrer</button><span class="status savest"></span></div>
       </div>
     </div>`).join('');
-  root.innerHTML = demoHtml() + '<div class="relecture" id="relectureBarre" role="status" hidden></div>' + sectionsHtml + epreuvesCardHtml();
-  majRelecture();
+  root.innerHTML = demoHtml() + '<div class="relecture" id="relectureBarre" role="status" hidden></div>' + sectionsHtml + epreuvesCardHtml()
+    + '<div class="muted" id="tempsRedaction" style="margin:-8px 0 16px" title="Mesuré sur ce poste tant que le bilan est un brouillon et que vous y travaillez (dictée et attente de l\'analyse comprises). Reste dans le coffre : jamais transmis, jamais exporté."></div>';
+  majRelecture(); majTemps();
   root.querySelectorAll('.sec[data-cle]').forEach(sec => {
     const cle = sec.dataset.cle;
     const ta = sec.querySelector('.secText');

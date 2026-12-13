@@ -304,6 +304,7 @@ def get(con, bilan_id: int) -> dict | None:
         {"dictee": demonstration.DICTEE}
         if demonstration.est_demonstration(b["patient"]) else None
     )
+    b["temps_redaction_s"] = temps_redaction(con, bilan_id)
     b["sections"] = _dicts(
         con.execute("SELECT * FROM section WHERE bilan_id=? ORDER BY ordre", (bilan_id,))
     )
@@ -330,6 +331,61 @@ def get(con, bilan_id: int) -> dict | None:
     cot = _dicts(con.execute("SELECT * FROM cotation WHERE bilan_id=?", (bilan_id,)))
     b["cotation"] = cot[0] if cot else None
     return b
+
+
+# --- Temps de rédaction ----------------------------------------------------------
+# Un envoi de l'interface couvre au plus quelques minutes : au-delà, c'est une
+# erreur (horloge, onglet resté ouvert), pas du temps de rédaction.
+TEMPS_MAX_PAR_ENVOI_S = 600
+
+
+def ajouter_temps(con, bilan_id: int, secondes: int) -> int | None:
+    """Ajoute du temps passé sur un bilan et rend le cumul (None : bilan
+    inconnu). Seul un brouillon accumule : la mesure va de l'ouverture du
+    dossier à sa validation, pas aux consultations qui suivent."""
+    etat = statut(con, bilan_id)
+    if etat is None:
+        return None
+    if etat == "brouillon" and secondes > 0:
+        con.execute(
+            "INSERT INTO temps_redaction(bilan_id, secondes) VALUES(?, ?) "
+            "ON CONFLICT(bilan_id) DO UPDATE SET secondes = secondes + excluded.secondes",
+            (bilan_id, min(int(secondes), TEMPS_MAX_PAR_ENVOI_S)),
+        )
+    return temps_redaction(con, bilan_id)
+
+
+def temps_redaction(con, bilan_id: int) -> int:
+    row = con.execute(
+        "SELECT secondes FROM temps_redaction WHERE bilan_id=?", (bilan_id,)
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def synthese_temps(con, derniers: int = 10) -> dict:
+    """Médiane du temps de rédaction des derniers bilans validés ou envoyés.
+
+    Le dossier de démonstration est écarté (il n'a pas été rédigé), comme les
+    bilans sans mesure (validés avant cette version)."""
+    from . import demonstration  # import différé, cf. `get`
+
+    valeurs = [
+        r[0] for r in con.execute(
+            "SELECT t.secondes FROM temps_redaction t "
+            "JOIN bilan b ON b.id = t.bilan_id "
+            "LEFT JOIN patient p ON p.id = b.patient_id "
+            "WHERE b.statut IN ('valide', 'envoye') AND t.secondes > 0 "
+            "AND NOT (COALESCE(p.nom, '') = ? AND COALESCE(p.notes, '') = ?) "
+            "ORDER BY b.updated_at DESC, b.id DESC LIMIT ?",
+            (demonstration.NOM, demonstration.NOTES, derniers),
+        )
+    ]
+    if not valeurs:
+        return {"bilans": 0, "mediane_s": None}
+    valeurs.sort()
+    n = len(valeurs)
+    mediane = valeurs[n // 2] if n % 2 else (valeurs[n // 2 - 1] + valeurs[n // 2]) // 2
+    return {"bilans": n, "mediane_s": mediane}
 
 
 def delete(con, bilan_id: int) -> bool:

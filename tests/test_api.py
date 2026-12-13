@@ -1992,3 +1992,51 @@ def test_bilan_de_demonstration_complet_sans_modele(client, monkeypatch):
     pid = client.post("/api/patients", json={"nom": "Démonstration"}).json()["id"]
     vrai = client.post("/api/bilans", json={"domaines": [], "patient_id": pid}).json()
     assert vrai["demonstration"] is None
+
+
+def test_temps_de_redaction_cumule_sur_brouillon_et_synthese(client):
+    """Le temps passé se cumule tant que le bilan est un brouillon, s'arrête à
+    la validation, et la médiane écarte le dossier de démonstration."""
+    def bilan_valide_en(secondes: int) -> int:
+        bid = client.post("/api/bilans", json={"domaines": []}).json()["id"]
+        client.post(f"/api/bilans/{bid}/temps", json={"secondes": secondes})
+        assert client.put(f"/api/bilans/{bid}/statut", json={"statut": "valide"}).status_code == 200
+        return bid
+
+    bid = client.post("/api/bilans", json={"domaines": []}).json()["id"]
+    assert client.get(f"/api/bilans/{bid}").json()["temps_redaction_s"] == 0
+    assert client.post(f"/api/bilans/{bid}/temps", json={"secondes": 60}).json() == {"temps_redaction_s": 60}
+    assert client.post(f"/api/bilans/{bid}/temps", json={"secondes": 45}).json() == {"temps_redaction_s": 105}
+    # Une tranche invraisemblable est plafonnée, une tranche nulle refusée.
+    assert client.post(f"/api/bilans/{bid}/temps", json={"secondes": 3600}).json()["temps_redaction_s"] == 705
+    assert client.post(f"/api/bilans/{bid}/temps", json={"secondes": 0}).status_code == 422
+    assert client.post("/api/bilans/99999/temps", json={"secondes": 10}).status_code == 404
+    # Brouillon : pas encore dans la synthèse.
+    assert client.get("/api/temps-redaction").json() == {"bilans": 0, "mediane_s": None}
+    client.put(f"/api/bilans/{bid}/statut", json={"statut": "valide"})
+    # Validé : le compteur ne bouge plus.
+    assert client.post(f"/api/bilans/{bid}/temps", json={"secondes": 60}).json()["temps_redaction_s"] == 705
+    bilan_valide_en(300)
+    bilan_valide_en(100)
+    # La démonstration, même validée, ne compte pas.
+    demo = client.post("/api/demonstration").json()["id"]
+    client.post(f"/api/bilans/{demo}/temps", json={"secondes": 30})
+    client.put(f"/api/bilans/{demo}/statut", json={"statut": "valide", "relu": True})
+    assert client.get("/api/temps-redaction").json() == {"bilans": 3, "mediane_s": 300}
+    # Le temps suit le bilan à la suppression, et n'apparaît dans aucun export.
+    assert "705" not in client.get(f"/api/bilans/{bid}/export?format=md").text
+    client.delete(f"/api/bilans/{bid}")
+    assert client.get("/api/temps-redaction").json()["bilans"] == 2
+
+
+def test_mesure_du_temps_ne_repousse_pas_le_verrouillage(client, monkeypatch):
+    """La page envoie le temps par minuteur : si l'envoi valait une activité,
+    un bilan laissé ouvert tiendrait le coffre déverrouillé."""
+    bid = client.post("/api/bilans", json={"domaines": []}).json()["id"]
+    touches = []
+    monkeypatch.setattr(security, "touch", lambda: touches.append(1))
+    client.post(f"/api/bilans/{bid}/temps", json={"secondes": 15})
+    client.get("/api/temps-redaction")
+    assert touches == []
+    client.get(f"/api/bilans/{bid}")
+    assert touches == [1]

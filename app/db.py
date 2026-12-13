@@ -220,6 +220,15 @@ CREATE TABLE IF NOT EXISTS tour_analyse (
     created_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Temps de rédaction d'un bilan, en secondes : cumul du temps passé dessus à
+-- l'écran tant qu'il est un brouillon (dictée et attente de l'analyse
+-- comprises). C'est le besoin n° 1 remonté par le terrain ; sans mesure, rien
+-- ne dit si l'outil fait gagner du temps. Reste dans le coffre, jamais exporté.
+CREATE TABLE IF NOT EXISTS temps_redaction (
+    bilan_id INTEGER PRIMARY KEY REFERENCES bilan(id) ON DELETE CASCADE,
+    secondes INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS dictee (
     id INTEGER PRIMARY KEY,
     bilan_id INTEGER REFERENCES bilan(id) ON DELETE CASCADE,
